@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { margin:0; padding:0; background:transparent; font-family:Arial,sans-serif; color:#493b54; }
+    #root { width:100%; }
+    .touch-target { position:relative; cursor:pointer; outline:none; touch-action:manipulation; user-select:none; }
+    .touch-target:focus-visible { outline:3px solid #a18bc2; outline-offset:3px; border-radius:22px; }
+    .pet-stage { display:flex; align-items:center; justify-content:center; width:100%; min-height:250px; border-radius:22px; background:radial-gradient(circle,#fff 0%,#fbf2df 68%,#f8e6e2 100%); overflow:hidden; }
+    .pet-sprite { image-rendering:pixelated; image-rendering:crisp-edges; filter:drop-shadow(0 8px 0 rgba(73,59,84,.08)); animation:floaty 1.5s steps(2,end) infinite; }
+    .pixel-part { transform-box:fill-box; transform-origin:center; }
+    .kucing .part-E, .kucing .part-P, .ayam .part-E, .ayam .part-P { animation:blink 4s steps(1,end) infinite; }
+    .kucing .part-tail, .anjing .part-tail { transform-origin:10% 50%; animation:tailWag .45s steps(2,end) infinite; }
+    .kelinci .part-U, .kelinci .part-R { animation:earWiggle .8s steps(2,end) infinite; }
+    .kelinci .pet-sprite { animation:bunnyHop 1.1s steps(2,end) infinite; }
+    .burung .part-W { animation:birdFlap .7s steps(2,end) infinite; }
+    .ayam .part-W { animation:chickenWing .65s steps(2,end) infinite; }
+    .ayam .part-R, .ayam .part-N { animation:chickenNod 1.7s steps(2,end) infinite; }
+    .ayam .pet-sprite { animation:chickenFloat 1.6s steps(2,end) infinite; }
+    .mengantuk .pet-sprite { animation:doze 2.2s steps(2,end) infinite; }
+    .bahagia .pet-sprite { animation:happyHop .55s steps(2,end) infinite; }
+    .touch-target.touched .pet-sprite { animation:touchHop .38s ease-out 1 !important; }
+    .touch-target::after { content:"♥"; position:absolute; top:24%; right:27%; color:#df7390; font-size:26px; opacity:0; transform:translateY(12px); pointer-events:none; }
+    .touch-target.touched::after { animation:heartPop .7s ease-out 1; }
+    #response { min-height:22px; margin:4px 0 0; text-align:center; font-size:14px; font-weight:700; color:#76677e; }
+    @keyframes floaty { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-5px)} }
+    @keyframes blink { 0%,92%,100%{opacity:1} 94%,97%{opacity:.08} }
+    @keyframes tailWag { 0%,100%{transform:rotate(-8deg)} 50%{transform:rotate(12deg)} }
+    @keyframes earWiggle { 0%,100%{transform:rotate(0)} 50%{transform:rotate(3deg)} }
+    @keyframes birdFlap { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-12deg)} }
+    @keyframes chickenWing { 0%,100%{transform:rotate(0)} 50%{transform:rotate(-18deg)} }
+    @keyframes chickenNod { 0%,100%{transform:rotate(0)} 50%{transform:rotate(3deg)} }
+    @keyframes chickenFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-3px)} }
+    @keyframes bunnyHop { 0%,100%{transform:translateY(2px)} 50%{transform:translateY(-9px)} }
+    @keyframes doze { 0%,100%{transform:translateY(3px) rotate(0)} 50%{transform:translateY(5px) rotate(-2deg)} }
+    @keyframes happyHop { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-11px)} }
+    @keyframes touchHop { 0%,100%{transform:translateY(0) scale(1)} 45%{transform:translateY(-15px) scale(1.04)} }
+    @keyframes heartPop { 0%{opacity:0;transform:translateY(12px) scale(.5)} 35%{opacity:1;transform:translateY(-7px) scale(1.15)} 100%{opacity:0;transform:translateY(-25px) scale(.9)} }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
+  </style>
+</head>
+<body>
+  <main id="root"></main>
+  <script>
+    let touchCount = 0;
+    let audioIndex = 0;
+    let currentAudioFiles = [];
+    let currentPetName = "Temanmu";
+
+    function sendComponentValue(value) {
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:setComponentValue",
+        value: value,
+        dataType: "json"
+      }, "*");
+    }
+
+    function setFrameHeight(height) {
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:setFrameHeight",
+        height: height
+      }, "*");
+    }
+
+    function renderPet(args) {
+      const root = document.getElementById("root");
+      currentAudioFiles = args.audio_files || [];
+      currentPetName = args.pet_name || "Temanmu";
+      const safeKind = String(args.kind || "").toLowerCase();
+      root.innerHTML =
+        '<div id="touch-target" class="touch-target" role="button" tabindex="0" ' +
+        'aria-label="Sentuh ' + currentPetName.replace(/[&<>"']/g, "") + '">' +
+        (args.sprite_html || "") +
+        '</div><p id="response" aria-live="polite">Sentuh karakter untuk menyapanya</p>';
+
+      const target = document.getElementById("touch-target");
+      const stage = target.querySelector(".pet-stage");
+      if (stage && safeKind) stage.classList.add(safeKind);
+
+      function respondToTouch() {
+        touchCount += 1;
+        const eventId = Date.now().toString() + "-" + touchCount.toString();
+        const feedback = document.getElementById("response");
+        target.classList.remove("touched");
+        void target.offsetWidth;
+        target.classList.add("touched");
+        if (currentAudioFiles.length > 0) {
+          const audioSource = currentAudioFiles[audioIndex % currentAudioFiles.length];
+          audioIndex += 1;
+          const audio = new Audio(audioSource);
+          audio.volume = 0.75;
+          audio.play().then(function() {
+            feedback.textContent = currentPetName + " senang kamu menyentuhnya!";
+          }).catch(function() {
+            feedback.textContent = "Audio tidak dapat diputar. Periksa file suara dan coba lagi.";
+          });
+        } else {
+          feedback.textContent = currentPetName + " senang kamu menyentuhnya! File suaranya belum tersedia.";
+        }
+        sendComponentValue({
+          event_id: eventId,
+          audio_available: currentAudioFiles.length > 0
+        });
+      }
+
+      target.addEventListener("click", respondToTouch);
+      target.addEventListener("keydown", function(event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          respondToTouch();
+        }
+      });
+      setFrameHeight(286);
+    }
+
+    window.addEventListener("message", function(event) {
+      const data = event.data;
+      if (!data || !data.type) return;
+      if (data.type === "streamlit:render") renderPet(data.args || {});
+    });
+
+    window.parent.postMessage({
+      isStreamlitMessage: true,
+      type: "streamlit:componentReady",
+      apiVersion: 1
+    }, "*");
+  </script>
+</body>
+</html>
